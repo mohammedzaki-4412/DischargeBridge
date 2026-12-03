@@ -1,0 +1,117 @@
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Human-readable explanation",
+    "details": []
+  },
+  "uploadResponse": {
+    "documentId": "doc_01example",
+    "fileName": "synthetic-discharge-summary.pdf",
+    "mimeType": "application/pdf",
+    "status": "uploaded",
+    "uploadedAt": "2026-12-03T10:00:00.000Z"
+  },
+  "extractionResponse": {
+    "extractionId": "ext_01example",
+    "sourceDocumentId": "doc_01example",
+    "status": "draft",
+    "model": "gemini-2.5-flash",
+    "warnings": [
+      "Medication duration for Metformin was not specified in the uploaded document; left blank for review."
+    ],
+    "extractedFields": {
+      "patientSummary": {
+        "dischargeDate": "2026-12-01",
+        "departmentOrClinician": "General Medicine",
+        "plainLanguageOverview": "You were discharged in stable condition after observation. Follow your medication schedule and attend your outpatient follow-up."
+      },
+      "medications": [
+        {
+          "id": "med-1",
+          "name": "Amoxicillin",
+          "strength": "500 mg",
+          "dose": "1 capsule",
+          "frequency": "Every 8 hours",
+          "duration": "7 days",
+          "sourceText": "Cap Amoxicillin 500mg PO TID x 7 days",
+          "plainExplanation": "Take 1 capsule by mouth three times daily for 7 days.",
+          "needsReview": false,
+          "uncertaintyReason": null
+        },
+        {
+          "id": "med-2",
+          "name": "Metformin",
+          "strength": "500 mg",
+          "dose": "1 tablet",
+          "frequency": "Once daily with evening meal",
+          "duration": null,
+          "sourceText": "Tab Metformin 500mg PO daily w/ dinner",
+          "plainExplanation": "Take 1 tablet by mouth once daily with your evening meal. Duration is not stated; confirm with your clinician.",
+          "needsReview": true,
+          "uncertaintyReason": "Duration missing in uploaded source."
+        }
+      ],
+      "followUps": [
+        {
+          "id": "fu-1",
+          "specialtyOrDoctor": "Primary Care Clinic",
+          "date": "2026-12-10",
+          "time": "10:00",
+          "location": "Outpatient Wing B, Room 204",
+          "sourceText": "Follow-up with Primary Care on 2026-12-10 at 10:00 AM, Wing B",
+          "needsReview": false
+        }
+      ],
+      "instructions": {
+        "diet": {
+          "sourceText": "Low-sodium, balanced diabetic diet. Hydrate well.",
+          "plainExplanation": "Limit salty foods, follow balanced meals for blood sugar control, and drink enough water."
+        },
+        "activity": {
+          "sourceText": "Avoid lifting heavier than 5 kg for 2 weeks. Light walking allowed.",
+          "plainExplanation": "Light walking is fine, but do not lift anything over 5 kg for 2 weeks."
+        },
+        "woundCare": {
+          "sourceText": null,
+          "plainExplanation": null
+        },
+        "precautions": [
+          {
+            "sourceText": "Seek urgent medical care for fever > 38.5C, chest pain, or shortness of breath.",
+            "plainExplanation": "Get urgent medical help right away if you have a fever over 38.5°C, chest pain, or trouble breathing."
+          }
+        ],
+        "emergencyContacts": [
+          {
+            "label": "Hospital Discharge Desk",
+            "value": "555-0199"
+          }
+        ]
+      }
+    }
+  },
+  "planConfirmResponse": {
+    "planId": "plan_01example",
+    "sourceDocumentId": "doc_01example",
+    "status": "active",
+    "confirmedAt": "2026-12-03T10:05:00.000Z"
+  },
+  "reminderItem": {
+    "reminderId": "rem_01example",
+    "planId": "plan_01example",
+    "title": "Amoxicillin 500 mg — 1 capsule",
+    "type": "medication",
+    "dueAt": "2026-12-03T14:00:00.000Z",
+    "scheduleLabel": "Every 8 hours",
+    "status": "pending",
+    "completedAt": null,
+    "sourceField": "medications[0]"
+  },
+  "chatResponse": {
+    "answer": "According to your confirmed discharge plan, Amoxicillin 500 mg is listed as 1 capsule every 8 hours for 7 days.",
+    "groundedInSource": true,
+    "notInDocument": false,
+    "emergencyEscalation": false,
+    "disclaimer": "Informational support based only on your confirmed discharge plan. Contact your clinician or pharmacist for medical advice."
+  }
+}

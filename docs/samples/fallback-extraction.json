@@ -1,0 +1,81 @@
+{
+  "datasetLabel": "FALLBACK / DEMO DATASET ONLY — SYNTHETIC PATIENT",
+  "sourceDocument": {
+    "fileName": "synthetic-discharge-summary.pdf",
+    "mimeType": "application/pdf"
+  },
+  "warnings": [
+    "Metformin: Duration not specified in uploaded document; confirm with clinician.",
+    "Wound care instructions were not specified in uploaded document."
+  ],
+  "extractedFields": {
+    "patientSummary": {
+      "dischargeDate": "2026-12-01",
+      "departmentOrClinician": "General Medicine",
+      "plainLanguageOverview": "You were discharged from General Medicine on 2026-12-01. Follow your medication schedule, attend your Primary Care follow-up, and watch for warning signs."
+    },
+    "medications": [
+      {
+        "id": "med-1",
+        "name": "Amoxicillin",
+        "strength": "500 mg",
+        "dose": "1 capsule",
+        "frequency": "Every 8 hours",
+        "duration": "7 days",
+        "sourceText": "Cap Amoxicillin 500mg PO TID x 7 days (Take 1 capsule by mouth every 8 hours)",
+        "plainExplanation": "Take 1 capsule by mouth every 8 hours for 7 days.",
+        "needsReview": false,
+        "uncertaintyReason": null
+      },
+      {
+        "id": "med-2",
+        "name": "Metformin",
+        "strength": "500 mg",
+        "dose": "1 tablet",
+        "frequency": "Daily with dinner",
+        "duration": null,
+        "sourceText": "Tab Metformin 500mg PO daily with dinner (Duration not listed - ask clinician)",
+        "plainExplanation": "Take 1 tablet by mouth once daily with dinner. Duration is not listed in the document.",
+        "needsReview": true,
+        "uncertaintyReason": "Duration not specified in uploaded document; confirm with clinician."
+      }
+    ],
+    "followUps": [
+      {
+        "id": "fu-1",
+        "specialtyOrDoctor": "Primary Care Clinic",
+        "date": "2026-12-10",
+        "time": "10:00 AM",
+        "location": "Outpatient Wing B, Room 204",
+        "sourceText": "Primary Care Clinic on 2026-12-10 at 10:00 AM, Outpatient Wing B, Room 204",
+        "needsReview": false
+      }
+    ],
+    "instructions": {
+      "diet": {
+        "sourceText": "Low-sodium, balanced diabetic diet.",
+        "plainExplanation": "Follow a balanced diabetic diet and limit salt."
+      },
+      "activity": {
+        "sourceText": "Avoid lifting > 5 kg for 2 weeks.",
+        "plainExplanation": "Do not lift anything heavier than 5 kg for 2 weeks."
+      },
+      "woundCare": {
+        "sourceText": null,
+        "plainExplanation": null
+      },
+      "precautions": [
+        {
+          "sourceText": "Seek urgent care for fever > 38.5C or chest pain.",
+          "plainExplanation": "Get urgent medical care immediately if you have a fever above 38.5C or chest pain."
+        }
+      ],
+      "emergencyContacts": [
+        {
+          "label": "Hospital Discharge Desk",
+          "value": "555-0199"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 843 >> stream
+BT
+/F1 12 Tf
+50 750 Td
+16 TL
+(SYNTHETIC DISCHARGE SUMMARY - DEMO ONLY) Tj T*
+(Patient: Alex Rivera Fictional Sample) Tj T*
+(Discharge Date: 2026-12-01) Tj T*
+(Department: General Medicine) Tj T*
+() Tj T*
+(MEDICATIONS:) Tj T*
+(1. Cap Amoxicillin 500mg PO TID x 7 days) Tj T*
+(   Take 1 capsule by mouth every 8 hours) Tj T*
+(2. Tab Metformin 500mg PO daily with dinner) Tj T*
+(   Duration not listed - ask clinician) Tj T*
+() Tj T*
+(FOLLOW-UP APPOINTMENT:) Tj T*
+(Primary Care Clinic on 2026-12-10 at 10:00 AM) Tj T*
+(Location: Outpatient Wing B, Room 204) Tj T*
+() Tj T*
+(DIET & ACTIVITY:) Tj T*
+(Diet: Low-sodium, balanced diabetic diet.) Tj T*
+(Activity: Avoid lifting > 5 kg for 2 weeks.) Tj T*
+() Tj T*
+(WARNING SIGNS & CONTACTS:) Tj T*
+(Seek urgent care for fever > 38.5C or chest pain.) Tj T*
+(Hospital Discharge Desk: 555-0199) Tj T*
+ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001135 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+1205
+%%EOF

@@ -1,0 +1,22 @@
+{
+  "name": "dischargebridge-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DischargeBridge Express API server",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "multer": "^2.5.0",
+    "zod": "^4.6.7"
+  }
+}
