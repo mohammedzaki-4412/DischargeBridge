@@ -13,12 +13,16 @@ export const extractedFieldsSchema = z.object({
     .object({
       dischargeDate: nullableString,
       departmentOrClinician: nullableString,
+      diagnosis: nullableString.optional().default(null),
       plainLanguageOverview: nullableString,
+      sourceReference: nullableString.optional().default(null),
     })
     .default({
       dischargeDate: null,
       departmentOrClinician: null,
+      diagnosis: null,
       plainLanguageOverview: null,
+      sourceReference: null,
     }),
   medications: z
     .array(
@@ -30,6 +34,7 @@ export const extractedFieldsSchema = z.object({
         frequency: nullableString,
         duration: nullableString,
         sourceText: nullableString,
+        sourceReference: nullableString.optional().default(null),
         plainExplanation: nullableString,
         needsReview: z.boolean().default(true),
         uncertaintyReason: nullableString,
@@ -45,9 +50,23 @@ export const extractedFieldsSchema = z.object({
         time: nullableString,
         location: nullableString,
         sourceText: nullableString,
+        sourceReference: nullableString.optional().default(null),
         needsReview: z.boolean().default(false),
       })
     )
+    .default([]),
+  labSummaries: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).optional(),
+        testName: nullableString,
+        result: nullableString,
+        summary: nullableString,
+        sourceText: nullableString,
+        needsReview: z.boolean().default(false),
+      })
+    )
+    .optional()
     .default([]),
   instructions: z
     .object({
@@ -80,9 +99,40 @@ export const extractedFieldsSchema = z.object({
     }),
 });
 
+const narrativeClaimsSchema = z
+  .object({
+    statedPatientName: nullableString,
+    statedAge: z.number().int().min(0).max(130).nullable().catch(null),
+    statedGender: nullableString,
+    statedPrimaryDiagnosis: nullableString,
+    conflicts: z
+      .array(
+        z.object({
+          field: nullableString,
+          severity: z.enum(['critical', 'high']).catch('critical'),
+          title: nullableString,
+          hospitalRecordValue: nullableString,
+          hospitalRecordSource: nullableString,
+          dischargeDocumentValue: nullableString,
+          dischargeDocumentSource: nullableString,
+          explanation: nullableString,
+        })
+      )
+      .default([]),
+  })
+  .optional()
+  .default({
+    statedPatientName: null,
+    statedAge: null,
+    statedGender: null,
+    statedPrimaryDiagnosis: null,
+    conflicts: [],
+  });
+
 export const extractionOutputSchema = z.object({
   extractedFields: extractedFieldsSchema,
   warnings: z.array(z.string().trim().min(1)).default([]),
+  narrativeClaims: narrativeClaimsSchema,
 });
 
 /**
@@ -102,9 +152,9 @@ export function normalizeExtractionOutput(rawPayload) {
     const needsReview = Boolean(med.needsReview || missingCritical.length > 0 || !med.duration);
     let uncertaintyReason = med.uncertaintyReason;
     if (!uncertaintyReason && missingCritical.length > 0) {
-      uncertaintyReason = `Missing ${missingCritical.join(', ')} in uploaded document.`;
+      uncertaintyReason = `Missing ${missingCritical.join(', ')} in hospital discharge record.`;
     } else if (!uncertaintyReason && !med.duration) {
-      uncertaintyReason = 'Duration not specified in uploaded document; confirm with clinician.';
+      uncertaintyReason = 'Duration not specified in hospital discharge record; confirm with clinician.';
     }
 
     if (needsReview && uncertaintyReason) {
@@ -123,6 +173,7 @@ export function normalizeExtractionOutput(rawPayload) {
       frequency: med.frequency,
       duration: med.duration,
       sourceText: med.sourceText,
+      sourceReference: med.sourceReference || med.sourceText || null,
       plainExplanation: med.plainExplanation,
       needsReview,
       uncertaintyReason: uncertaintyReason || null,
@@ -136,7 +187,17 @@ export function normalizeExtractionOutput(rawPayload) {
     time: fu.time,
     location: fu.location,
     sourceText: fu.sourceText,
+    sourceReference: fu.sourceReference || fu.sourceText || null,
     needsReview: Boolean(fu.needsReview || !fu.date),
+  }));
+
+  const labSummaries = (parsed.extractedFields.labSummaries || []).map((lab, idx) => ({
+    id: lab.id || `lab-${idx + 1}`,
+    testName: lab.testName,
+    result: lab.result,
+    summary: lab.summary,
+    sourceText: lab.sourceText,
+    needsReview: Boolean(lab.needsReview),
   }));
 
   const precautions = parsed.extractedFields.instructions.precautions.filter(
@@ -149,9 +210,16 @@ export function normalizeExtractionOutput(rawPayload) {
 
   return {
     extractedFields: {
-      patientSummary: parsed.extractedFields.patientSummary,
+      patientSummary: {
+        dischargeDate: parsed.extractedFields.patientSummary.dischargeDate,
+        departmentOrClinician: parsed.extractedFields.patientSummary.departmentOrClinician,
+        diagnosis: parsed.extractedFields.patientSummary.diagnosis || null,
+        plainLanguageOverview: parsed.extractedFields.patientSummary.plainLanguageOverview,
+        sourceReference: parsed.extractedFields.patientSummary.sourceReference || null,
+      },
       medications,
       followUps,
+      labSummaries,
       instructions: {
         diet: parsed.extractedFields.instructions.diet,
         activity: parsed.extractedFields.instructions.activity,
@@ -161,6 +229,7 @@ export function normalizeExtractionOutput(rawPayload) {
       },
     },
     warnings,
+    narrativeClaims: parsed.narrativeClaims,
   };
 }
 
@@ -171,6 +240,48 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
       type: Type.ARRAY,
       items: { type: Type.STRING },
     },
+    narrativeClaims: {
+      type: Type.OBJECT,
+      properties: {
+        statedPatientName: { type: Type.STRING, nullable: true },
+        statedAge: { type: Type.INTEGER, nullable: true },
+        statedGender: { type: Type.STRING, nullable: true },
+        statedPrimaryDiagnosis: { type: Type.STRING, nullable: true },
+        conflicts: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              field: { type: Type.STRING, nullable: true },
+              severity: { type: Type.STRING },
+              title: { type: Type.STRING, nullable: true },
+              hospitalRecordValue: { type: Type.STRING, nullable: true },
+              hospitalRecordSource: { type: Type.STRING, nullable: true },
+              dischargeDocumentValue: { type: Type.STRING, nullable: true },
+              dischargeDocumentSource: { type: Type.STRING, nullable: true },
+              explanation: { type: Type.STRING, nullable: true },
+            },
+            required: [
+              'field',
+              'severity',
+              'title',
+              'hospitalRecordValue',
+              'hospitalRecordSource',
+              'dischargeDocumentValue',
+              'dischargeDocumentSource',
+              'explanation',
+            ],
+          },
+        },
+      },
+      required: [
+        'statedPatientName',
+        'statedAge',
+        'statedGender',
+        'statedPrimaryDiagnosis',
+        'conflicts',
+      ],
+    },
     extractedFields: {
       type: Type.OBJECT,
       properties: {
@@ -179,9 +290,17 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
           properties: {
             dischargeDate: { type: Type.STRING, nullable: true },
             departmentOrClinician: { type: Type.STRING, nullable: true },
+            diagnosis: { type: Type.STRING, nullable: true },
             plainLanguageOverview: { type: Type.STRING, nullable: true },
+            sourceReference: { type: Type.STRING, nullable: true },
           },
-          required: ['dischargeDate', 'departmentOrClinician', 'plainLanguageOverview'],
+          required: [
+            'dischargeDate',
+            'departmentOrClinician',
+            'diagnosis',
+            'plainLanguageOverview',
+            'sourceReference',
+          ],
         },
         medications: {
           type: Type.ARRAY,
@@ -194,6 +313,7 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
               frequency: { type: Type.STRING, nullable: true },
               duration: { type: Type.STRING, nullable: true },
               sourceText: { type: Type.STRING, nullable: true },
+              sourceReference: { type: Type.STRING, nullable: true },
               plainExplanation: { type: Type.STRING, nullable: true },
               needsReview: { type: Type.BOOLEAN },
               uncertaintyReason: { type: Type.STRING, nullable: true },
@@ -205,6 +325,7 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
               'frequency',
               'duration',
               'sourceText',
+              'sourceReference',
               'plainExplanation',
               'needsReview',
               'uncertaintyReason',
@@ -221,9 +342,32 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
               time: { type: Type.STRING, nullable: true },
               location: { type: Type.STRING, nullable: true },
               sourceText: { type: Type.STRING, nullable: true },
+              sourceReference: { type: Type.STRING, nullable: true },
               needsReview: { type: Type.BOOLEAN },
             },
-            required: ['specialtyOrDoctor', 'date', 'time', 'location', 'sourceText', 'needsReview'],
+            required: [
+              'specialtyOrDoctor',
+              'date',
+              'time',
+              'location',
+              'sourceText',
+              'sourceReference',
+              'needsReview',
+            ],
+          },
+        },
+        labSummaries: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              testName: { type: Type.STRING, nullable: true },
+              result: { type: Type.STRING, nullable: true },
+              summary: { type: Type.STRING, nullable: true },
+              sourceText: { type: Type.STRING, nullable: true },
+              needsReview: { type: Type.BOOLEAN },
+            },
+            required: ['testName', 'result', 'summary', 'sourceText', 'needsReview'],
           },
         },
         instructions: {
@@ -279,8 +423,8 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
           required: ['diet', 'activity', 'woundCare', 'precautions', 'emergencyContacts'],
         },
       },
-      required: ['patientSummary', 'medications', 'followUps', 'instructions'],
+      required: ['patientSummary', 'medications', 'followUps', 'labSummaries', 'instructions'],
     },
   },
-  required: ['extractedFields', 'warnings'],
+  required: ['extractedFields', 'warnings', 'narrativeClaims'],
 };

@@ -9,6 +9,10 @@ import planRoutes from './routes/plan.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import reminderRoutes from './routes/reminder.routes.js';
 import chatRoutes from './routes/chat.routes.js';
+import integrationRoutes from './routes/integration.routes.js';
+import clinicianRoutes from './routes/clinician.routes.js';
+import coordinatorRoutes from './routes/coordinator.routes.js';
+import recoveryRoutes from './routes/recovery.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 /**
@@ -56,6 +60,10 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/reminders', reminderRoutes);
   app.use('/api/chat', chatRoutes);
+  app.use('/api/integrations', integrationRoutes);
+  app.use('/api/clinician', clinicianRoutes);
+  app.use('/api/coordinator', coordinatorRoutes);
+  app.use('/api/recovery', recoveryRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

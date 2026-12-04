@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '../config/supabase.js';
 import { extractedFieldsSchema } from '../utils/extractionSchema.js';
+import { isSchemaMissingError } from '../utils/validation.js';
 
 function createHttpError(statusCode, code, message, details) {
   const err = new Error(message);
@@ -59,6 +60,11 @@ export function validateConfirmedFields(rawFields) {
       id: fu.id || `fu-${idx + 1}`,
       needsReview: false,
     })),
+    labSummaries: (data.labSummaries || []).map((lab, idx) => ({
+      ...lab,
+      id: lab.id || `lab-${idx + 1}`,
+      needsReview: false,
+    })),
     instructions: {
       diet: data.instructions.diet,
       activity: data.instructions.activity,
@@ -108,7 +114,14 @@ function parseFollowUpDueAt(dateStr, timeStr) {
 /**
  * Builds initial reminder records strictly from patient-confirmed medications and follow-ups.
  */
-export function buildRemindersFromConfirmedPlan({ uid, planId, confirmedFields, now = new Date() }) {
+export function buildRemindersFromConfirmedPlan({
+  uid = null,
+  patientId = null,
+  recoveryCaseId = null,
+  planId,
+  confirmedFields,
+  now = new Date(),
+}) {
   const reminders = [];
 
   confirmedFields.medications.forEach((med, idx) => {
@@ -119,6 +132,8 @@ export function buildRemindersFromConfirmedPlan({ uid, planId, confirmedFields, 
     const dueAt = new Date(now.getTime() + (idx + 1) * 60 * 60 * 1000).toISOString();
     reminders.push({
       user_id: uid,
+      ...(patientId ? { patient_id: patientId } : {}),
+      ...(recoveryCaseId ? { recovery_case_id: recoveryCaseId } : {}),
       plan_id: planId,
       title: titleParts.join(' '),
       type: 'medication',
@@ -134,6 +149,8 @@ export function buildRemindersFromConfirmedPlan({ uid, planId, confirmedFields, 
     if (!dueAt) return;
     reminders.push({
       user_id: uid,
+      ...(patientId ? { patient_id: patientId } : {}),
+      ...(recoveryCaseId ? { recovery_case_id: recoveryCaseId } : {}),
       plan_id: planId,
       title: fu.specialtyOrDoctor
         ? `${fu.specialtyOrDoctor} Follow-Up`
@@ -154,12 +171,12 @@ export function buildRemindersFromConfirmedPlan({ uid, planId, confirmedFields, 
  * Confirms an unverified draft extraction, activates the recovery plan, and generates
  * initial reminders from confirmed fields.
  */
-export async function confirmExtractionPlan({ uid, extractionId, confirmedFields: rawFields }) {
+export async function confirmExtractionPlan({ uid, patientId = null, extractionId, confirmedFields: rawFields }) {
   const confirmedFields = validateConfirmedFields(rawFields);
 
   const { data: extRow, error: extError } = await supabaseAdmin
     .from('extractions')
-    .select('id, source_document_id, status')
+    .select('*')
     .eq('id', extractionId)
     .eq('user_id', uid)
     .maybeSingle();
@@ -171,6 +188,14 @@ export async function confirmExtractionPlan({ uid, extractionId, confirmedFields
     throw createHttpError(404, 'EXTRACTION_NOT_FOUND', 'Draft extraction not found.');
   }
 
+  if (extRow.recovery_case_id) {
+    throw createHttpError(
+      403,
+      'CLINICIAN_APPROVAL_REQUIRED',
+      'Hospital-imported discharge instructions require clinician review and approval before activation.'
+    );
+  }
+
   const confirmedAt = new Date().toISOString();
 
   // Archive previous active plans so the patient has one clear current recovery plan.
@@ -180,18 +205,44 @@ export async function confirmExtractionPlan({ uid, extractionId, confirmedFields
     .eq('user_id', uid)
     .eq('status', 'active');
 
-  const { data: planRow, error: planError } = await supabaseAdmin
+  const resolvedPatientId = extRow.patient_id || patientId || null;
+
+  let { data: planRow, error: planError } = await supabaseAdmin
     .from('plans')
     .insert({
       user_id: uid,
+      ...(resolvedPatientId ? { patient_id: resolvedPatientId } : {}),
       source_document_id: extRow.source_document_id,
       source_extraction_id: extRow.id,
       status: 'active',
+      origin: 'patient_upload',
+      approval_status: 'patient_attested',
+      clinician_approved: false,
+      patient_attested: true,
+      patient_attested_at: confirmedAt,
       confirmed_fields: confirmedFields,
       confirmed_at: confirmedAt,
     })
     .select('*')
     .single();
+
+  if (planError && isSchemaMissingError(planError)) {
+    // Fallback for pre-migration Supabase schema without hospital integration columns
+    const fallbackRes = await supabaseAdmin
+      .from('plans')
+      .insert({
+        user_id: uid,
+        source_document_id: extRow.source_document_id,
+        source_extraction_id: extRow.id,
+        status: 'active',
+        confirmed_fields: confirmedFields,
+        confirmed_at: confirmedAt,
+      })
+      .select('*')
+      .single();
+    planRow = fallbackRes.data;
+    planError = fallbackRes.error;
+  }
 
   if (planError || !planRow) {
     throw createHttpError(
@@ -213,18 +264,26 @@ export async function confirmExtractionPlan({ uid, extractionId, confirmedFields
     .eq('id', extRow.source_document_id)
     .eq('user_id', uid);
 
-  const remindersToInsert = buildRemindersFromConfirmedPlan({
+  let remindersToInsert = buildRemindersFromConfirmedPlan({
     uid,
+    patientId: resolvedPatientId,
     planId: planRow.id,
     confirmedFields,
   });
 
   let createdRemindersCount = 0;
   if (remindersToInsert.length > 0) {
-    const { data: remRows, error: remError } = await supabaseAdmin
+    let { data: remRows, error: remError } = await supabaseAdmin
       .from('reminders')
       .insert(remindersToInsert)
       .select('id');
+
+    if (remError && isSchemaMissingError(remError)) {
+      const legacyReminders = remindersToInsert.map(({ patient_id: _p, recovery_case_id: _rc, ...rest }) => rest);
+      const retry = await supabaseAdmin.from('reminders').insert(legacyReminders).select('id');
+      remRows = retry.data;
+      remError = retry.error;
+    }
 
     if (!remError && remRows) {
       createdRemindersCount = remRows.length;
@@ -236,6 +295,10 @@ export async function confirmExtractionPlan({ uid, extractionId, confirmedFields
     sourceDocumentId: planRow.source_document_id,
     sourceExtractionId: planRow.source_extraction_id,
     status: planRow.status,
+    origin: planRow.origin || 'patient_upload',
+    approvalStatus: planRow.approval_status || 'patient_attested',
+    clinicianApproved: Boolean(planRow.clinician_approved),
+    patientAttested: Boolean(planRow.patient_attested ?? true),
     confirmedFields: planRow.confirmed_fields,
     confirmedAt: planRow.confirmed_at,
     createdRemindersCount,
@@ -245,19 +308,27 @@ export async function confirmExtractionPlan({ uid, extractionId, confirmedFields
 /**
  * Fetches the patient's active confirmed plan along with source document metadata.
  */
-export async function getActivePlan({ uid }) {
-  const { data: planRow, error: planError } = await supabaseAdmin
+export async function getActivePlan({ uid, patientId = null }) {
+  let query = supabaseAdmin
     .from('plans')
     .select('*')
-    .eq('user_id', uid)
     .eq('status', 'active')
     .order('confirmed_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(5);
+
+  if (patientId) {
+    query = query.or(`user_id.eq.${uid},patient_id.eq.${patientId}`);
+  } else {
+    query = query.eq('user_id', uid);
+  }
+
+  const { data: planRows, error: planError } = await query;
 
   if (planError) {
     throw createHttpError(500, 'PLAN_FETCH_FAILED', planError.message);
   }
+
+  const planRow = (planRows || []).find((row) => row.approval_status !== 'rejected') || null;
 
   if (!planRow) {
     return null;
@@ -265,16 +336,23 @@ export async function getActivePlan({ uid }) {
 
   const { data: docRow } = await supabaseAdmin
     .from('documents')
-    .select('id, file_name, mime_type, uploaded_at')
+    .select('*')
     .eq('id', planRow.source_document_id)
-    .eq('user_id', uid)
     .maybeSingle();
 
   return {
     planId: planRow.id,
+    recoveryCaseId: planRow.recovery_case_id || null,
     sourceDocumentId: planRow.source_document_id,
     sourceExtractionId: planRow.source_extraction_id,
     status: planRow.status,
+    origin: planRow.origin || 'patient_upload',
+    approvalStatus: planRow.approval_status || 'patient_attested',
+    clinicianApproved: Boolean(planRow.clinician_approved),
+    clinicianApprovedAt: planRow.clinician_approved_at || null,
+    clinicianNotes: planRow.clinician_notes || null,
+    patientAttested: Boolean(planRow.patient_attested ?? (planRow.origin !== 'hospital_integration')),
+    patientAttestedAt: planRow.patient_attested_at || null,
     confirmedFields: planRow.confirmed_fields,
     confirmedAt: planRow.confirmed_at,
     sourceDocument: docRow
@@ -283,6 +361,7 @@ export async function getActivePlan({ uid }) {
           fileName: docRow.file_name,
           mimeType: docRow.mime_type,
           uploadedAt: docRow.uploaded_at,
+          sourceType: docRow.source_type || 'patient_upload',
         }
       : null,
   };

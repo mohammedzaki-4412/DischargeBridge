@@ -183,11 +183,12 @@ test('Express routes enforce authentication and return structured JSON errors', 
     const protectedPaths = [
       ['GET', '/api/auth/me'],
       ['GET', '/api/documents'],
-      ['POST', '/api/documents/upload'],
+      ['GET', '/api/recovery/overview'],
       ['GET', '/api/plans/active'],
       ['GET', '/api/dashboard'],
       ['GET', '/api/reminders'],
       ['POST', '/api/chat'],
+      ['GET', '/api/integrations/hospital/status'],
     ];
 
     for (const [method, route] of protectedPaths) {

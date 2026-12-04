@@ -13,7 +13,7 @@ router.use(authenticate);
  */
 router.get('/active', async (req, res, next) => {
   try {
-    const plan = await getActivePlan({ uid: req.user.uid });
+    const plan = await getActivePlan({ uid: req.user.uid, patientId: req.user.patientId });
     return res.json({ plan });
   } catch (err) {
     return next(err);
@@ -37,6 +37,7 @@ router.post('/:id/confirm', async (req, res, next) => {
 
     const result = await confirmExtractionPlan({
       uid: req.user.uid,
+      patientId: req.user.patientId,
       extractionId: req.params.id,
       confirmedFields: req.body?.confirmedFields,
     });

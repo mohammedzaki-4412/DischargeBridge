@@ -4,11 +4,13 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
 import Dashboard from './pages/Dashboard.jsx';
-import UploadDocument from './pages/UploadDocument.jsx';
-import ReviewExtraction from './pages/ReviewExtraction.jsx';
 import RecoveryPlan from './pages/RecoveryPlan.jsx';
 import Reminders from './pages/Reminders.jsx';
 import Chatbot from './pages/Chatbot.jsx';
+import DailyCheckIn from './pages/DailyCheckIn.jsx';
+import HospitalDischarges from './pages/HospitalDischarges.jsx';
+import ClinicianPortal from './pages/ClinicianPortal.jsx';
+import CoordinatorDashboard from './pages/CoordinatorDashboard.jsx';
 
 export default function App() {
   return (
@@ -25,11 +27,34 @@ export default function App() {
       >
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/upload" element={<UploadDocument />} />
-        <Route path="/review" element={<ReviewExtraction />} />
+        <Route path="/check-in" element={<DailyCheckIn />} />
         <Route path="/plan" element={<RecoveryPlan />} />
         <Route path="/reminders" element={<Reminders />} />
         <Route path="/chat" element={<Chatbot />} />
+        <Route
+          path="/discharges"
+          element={
+            <ProtectedRoute allowedRoles={['clinician', 'coordinator', 'admin']}>
+              <HospitalDischarges />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/clinician"
+          element={
+            <ProtectedRoute allowedRoles={['clinician', 'coordinator', 'admin']}>
+              <ClinicianPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coordinator"
+          element={
+            <ProtectedRoute allowedRoles={['clinician', 'coordinator', 'admin']}>
+              <CoordinatorDashboard />
+            </ProtectedRoute>
+          }
+        />
       </Route>
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -7,14 +7,15 @@ import {
 
 const EXTRACTION_SYSTEM_INSTRUCTION = [
   'You are a careful medical-document extraction assistant for DischargeBridge.',
-  'Extract ONLY instructions explicitly written in the uploaded hospital discharge summary (PDF or image).',
+  'Extract ONLY instructions explicitly written in the hospital discharge record.',
   'CRITICAL SAFETY RULES:',
   '1. Never diagnose, prescribe, suggest changes to treatment, or invent missing medical details.',
-  '2. Never guess or fill in missing medication strength, dose, frequency, duration, follow-up dates, or precautions. Leave missing or illegible fields as null.',
-  '3. Preserve the exact wording from the document inside sourceText fields.',
+  '2. Never guess or fill in missing medication strength, dose, frequency, duration, follow-up dates, or precautions. Leave missing or unclear fields as null.',
+  '3. Preserve exact source wording inside sourceText and identify where each extracted value came from in sourceReference.',
   '4. Provide clear, plain-language explanations in plainExplanation without altering clinical meaning.',
   '5. Set needsReview=true and provide a clear uncertaintyReason whenever text is unclear, incomplete, contradictory, or missing a dose/frequency/duration/date.',
-  '6. List every missing, illegible, or conflicting detail in the warnings array.',
+  '6. If patient identity, age, gender, diagnosis, or medications in the discharge narrative contradict the hospital header record, DO NOT choose which is correct and DO NOT merge contradictory diagnoses. Populate narrativeClaims.conflicts with both values and their sources, and add clear explanations to warnings.',
+  '7. Extract labSummaries from any hospital lab reports included in the source.',
 ].join('\n');
 
 function createHttpError(statusCode, code, message) {
@@ -70,6 +71,47 @@ export async function extractFromBuffer({ buffer, mimeType }) {
         ],
       },
     ],
+    config: {
+      systemInstruction: EXTRACTION_SYSTEM_INSTRUCTION,
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: GEMINI_EXTRACTION_RESPONSE_SCHEMA,
+    },
+  });
+
+  const rawJson = parseJsonResponse(response.text);
+  const normalized = normalizeExtractionOutput(rawJson);
+
+  return {
+    ...normalized,
+    model: GEMINI_MODEL,
+  };
+}
+
+/**
+ * Calls Gemini directly on plain-text discharge summary content (e.g. from hospital EHR integration)
+ * and normalizes the structured JSON output as an unverified draft.
+ */
+export async function extractFromText({ summaryText, contextLabel = 'Hospital Discharge Record' }) {
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw createHttpError(
+      503,
+      'GEMINI_NOT_CONFIGURED',
+      'GEMINI_API_KEY is not configured on the server.'
+    );
+  }
+
+  const prompt = [
+    `Source (${contextLabel}):`,
+    summaryText,
+    '',
+    'Extract the structured discharge instructions from this text strictly following the JSON schema. Leave unsupported or missing fields null and flag uncertainties in warnings.',
+  ].join('\n');
+
+  const response = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
     config: {
       systemInstruction: EXTRACTION_SYSTEM_INSTRUCTION,
       temperature: 0.1,

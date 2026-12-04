@@ -12,7 +12,10 @@ router.use(authenticate);
  */
 router.get('/', async (req, res, next) => {
   try {
-    const data = await getDashboardData({ uid: req.user.uid });
+    const data = await getDashboardData({
+      uid: req.user.uid,
+      patientId: req.user.patientId,
+    });
     return res.json(data);
   } catch (err) {
     return next(err);

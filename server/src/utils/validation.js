@@ -58,3 +58,21 @@ export function sanitizeDisplayFilename(originalName) {
 
   return (base || 'discharge-document').slice(0, 180);
 }
+
+/**
+ * Detects Postgres/PostgREST missing-column or missing-table errors when
+ * code is running against a pre-migration Supabase database.
+ */
+export function isSchemaMissingError(error) {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === '42P01' ||
+    code === 'PGRST204' ||
+    code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find')
+  );
+}

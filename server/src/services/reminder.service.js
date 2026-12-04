@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '../config/supabase.js';
+import { isSchemaMissingError } from '../utils/validation.js';
 
 const VALID_TYPES = new Set(['medication', 'appointment', 'care']);
 const VALID_STATUSES = new Set(['pending', 'completed']);
@@ -66,12 +67,17 @@ export function validateCreateReminderInput(body) {
   };
 }
 
-export async function listReminders({ uid }) {
-  const { data, error } = await supabaseAdmin
+export async function listReminders({ uid, patientId = null }) {
+  let query = supabaseAdmin
     .from('reminders')
     .select('*')
-    .eq('user_id', uid)
     .order('due_at', { ascending: true });
+
+  query = patientId
+    ? query.or(`user_id.eq.${uid},patient_id.eq.${patientId}`)
+    : query.eq('user_id', uid);
+
+  const { data, error } = await query;
 
   if (error) {
     throw createHttpError(500, 'REMINDER_LIST_FAILED', error.message);
@@ -83,21 +89,25 @@ export async function listReminders({ uid }) {
 /**
  * Creates a reminder linked to a confirmed active plan belonging to the user.
  */
-export async function createReminder({ uid, body }) {
+export async function createReminder({ uid, patientId = null, body }) {
   const input = validateCreateReminderInput(body);
 
-  const { data: planRow, error: planError } = await supabaseAdmin
+  let planQuery = supabaseAdmin
     .from('plans')
-    .select('id, status')
+    .select('*')
     .eq('id', input.planId)
-    .eq('user_id', uid)
-    .eq('status', 'active')
-    .maybeSingle();
+    .eq('status', 'active');
+
+  planQuery = patientId
+    ? planQuery.or(`user_id.eq.${uid},patient_id.eq.${patientId}`)
+    : planQuery.eq('user_id', uid);
+
+  const { data: planRow, error: planError } = await planQuery.maybeSingle();
 
   if (planError) {
     throw createHttpError(500, 'PLAN_LOOKUP_FAILED', planError.message);
   }
-  if (!planRow) {
+  if (!planRow || planRow.approval_status === 'rejected') {
     throw createHttpError(
       400,
       'ACTIVE_PLAN_REQUIRED',
@@ -105,10 +115,13 @@ export async function createReminder({ uid, body }) {
     );
   }
 
-  const { data: row, error } = await supabaseAdmin
+  const resolvedPatientId = planRow.patient_id || patientId || null;
+  let { data: row, error } = await supabaseAdmin
     .from('reminders')
     .insert({
       user_id: uid,
+      ...(resolvedPatientId ? { patient_id: resolvedPatientId } : {}),
+      ...(planRow.recovery_case_id ? { recovery_case_id: planRow.recovery_case_id } : {}),
       plan_id: input.planId,
       title: input.title,
       type: input.type,
@@ -120,6 +133,25 @@ export async function createReminder({ uid, body }) {
     .select('*')
     .single();
 
+  if (error && isSchemaMissingError(error)) {
+    const retry = await supabaseAdmin
+      .from('reminders')
+      .insert({
+        user_id: uid,
+        plan_id: input.planId,
+        title: input.title,
+        type: input.type,
+        due_at: input.dueAt,
+        schedule_label: input.scheduleLabel,
+        status: 'pending',
+        source_field: input.sourceField,
+      })
+      .select('*')
+      .single();
+    row = retry.data;
+    error = retry.error;
+  }
+
   if (error || !row) {
     throw createHttpError(500, 'REMINDER_CREATE_FAILED', error?.message || 'Unable to create reminder.');
   }
@@ -127,20 +159,23 @@ export async function createReminder({ uid, body }) {
   return mapReminderRow(row);
 }
 
-export async function updateReminderStatus({ uid, reminderId, status }) {
+export async function updateReminderStatus({ uid, patientId = null, reminderId, status }) {
   if (!VALID_STATUSES.has(status)) {
     throw createHttpError(400, 'INVALID_STATUS', 'Status must be pending or completed.');
   }
 
   const completedAt = status === 'completed' ? new Date().toISOString() : null;
 
-  const { data: row, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from('reminders')
     .update({ status, completed_at: completedAt })
-    .eq('id', reminderId)
-    .eq('user_id', uid)
-    .select('*')
-    .maybeSingle();
+    .eq('id', reminderId);
+
+  query = patientId
+    ? query.or(`user_id.eq.${uid},patient_id.eq.${patientId}`)
+    : query.eq('user_id', uid);
+
+  const { data: row, error } = await query.select('*').maybeSingle();
 
   if (error) {
     throw createHttpError(500, 'REMINDER_UPDATE_FAILED', error.message);
@@ -152,14 +187,17 @@ export async function updateReminderStatus({ uid, reminderId, status }) {
   return mapReminderRow(row);
 }
 
-export async function deleteReminder({ uid, reminderId }) {
-  const { data, error } = await supabaseAdmin
+export async function deleteReminder({ uid, patientId = null, reminderId }) {
+  let query = supabaseAdmin
     .from('reminders')
     .delete()
-    .eq('id', reminderId)
-    .eq('user_id', uid)
-    .select('id')
-    .maybeSingle();
+    .eq('id', reminderId);
+
+  query = patientId
+    ? query.or(`user_id.eq.${uid},patient_id.eq.${patientId}`)
+    : query.eq('user_id', uid);
+
+  const { data, error } = await query.select('id').maybeSingle();
 
   if (error) {
     throw createHttpError(500, 'REMINDER_DELETE_FAILED', error.message);

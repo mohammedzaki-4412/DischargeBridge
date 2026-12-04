@@ -17,7 +17,7 @@ router.use(authenticate);
  */
 router.get('/', async (req, res, next) => {
   try {
-    const reminders = await listReminders({ uid: req.user.uid });
+    const reminders = await listReminders({ uid: req.user.uid, patientId: req.user.patientId });
     return res.json({ reminders });
   } catch (err) {
     return next(err);
@@ -39,6 +39,7 @@ router.post('/', async (req, res, next) => {
     }
     const reminder = await createReminder({
       uid: req.user.uid,
+      patientId: req.user.patientId,
       body: req.body,
     });
     return res.status(201).json({ reminder });
@@ -62,6 +63,7 @@ router.patch('/:id', async (req, res, next) => {
     }
     const reminder = await updateReminderStatus({
       uid: req.user.uid,
+      patientId: req.user.patientId,
       reminderId: req.params.id,
       status: req.body?.status,
     });
@@ -86,6 +88,7 @@ router.delete('/:id', async (req, res, next) => {
     }
     const result = await deleteReminder({
       uid: req.user.uid,
+      patientId: req.user.patientId,
       reminderId: req.params.id,
     });
     return res.json(result);

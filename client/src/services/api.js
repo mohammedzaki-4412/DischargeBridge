@@ -10,7 +10,7 @@ async function getAccessToken() {
 
 /**
  * Shared API request wrapper.
- * Automatically attaches the authenticated patient's Supabase access token.
+ * Automatically attaches the authenticated user's Supabase access token.
  */
 export async function apiRequest(path, options = {}) {
   const { headers = {}, skipAuth = false, ...rest } = options;
@@ -25,7 +25,7 @@ export async function apiRequest(path, options = {}) {
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
-      ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      'Content-Type': 'application/json',
       ...authHeaders,
       ...headers,
     },
@@ -38,6 +38,7 @@ export async function apiRequest(path, options = {}) {
     const error = new Error(message);
     error.code = payload?.error?.code || 'REQUEST_ERROR';
     error.status = response.status;
+    error.details = payload?.error?.details;
     throw error;
   }
 
@@ -52,78 +53,12 @@ export function fetchCurrentUser() {
   return apiRequest('/auth/me');
 }
 
-/**
- * Uploads a PDF or image file to POST /api/documents/upload with real progress tracking.
- */
-export async function uploadDocument(file, onProgress) {
-  const token = await getAccessToken();
-  const formData = new FormData();
-  formData.append('file', file);
-
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_BASE_URL}/documents/upload`);
-
-    if (token) {
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    }
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && typeof onProgress === 'function') {
-        const percent = Math.round((event.loaded / event.total) * 100);
-        onProgress(percent);
-      }
-    };
-
-    xhr.onload = () => {
-      let payload = null;
-      try {
-        payload = JSON.parse(xhr.responseText);
-      } catch {
-        payload = null;
-      }
-
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(payload);
-      } else {
-        const message =
-          payload?.error?.message || `Upload failed (${xhr.status})`;
-        const err = new Error(message);
-        err.code = payload?.error?.code || 'UPLOAD_ERROR';
-        err.status = xhr.status;
-        reject(err);
-      }
-    };
-
-    xhr.onerror = () => {
-      reject(new Error('Network error while uploading document. Check API connection.'));
-    };
-
-    xhr.send(formData);
-  });
-}
-
 export function listDocuments() {
   return apiRequest('/documents');
 }
 
 export function getDocument(documentId) {
   return apiRequest(`/documents/${documentId}`);
-}
-
-export function deleteDocument(documentId) {
-  return apiRequest(`/documents/${documentId}`, { method: 'DELETE' });
-}
-
-export function extractDocument(documentId) {
-  return apiRequest(`/documents/${documentId}/extract`, { method: 'POST' });
-}
-
-export function confirmPlan(extractionId, confirmedFields) {
-  return apiRequest(`/plans/${extractionId}/confirm`, {
-    method: 'POST',
-    body: JSON.stringify({ confirmedFields }),
-  });
 }
 
 export function getActivePlan() {
@@ -162,5 +97,122 @@ export function askChatbot(question, planId) {
   return apiRequest('/chat', {
     method: 'POST',
     body: JSON.stringify({ question, ...(planId ? { planId } : {}) }),
+  });
+}
+
+export function switchDemoRole(role) {
+  return apiRequest('/auth/demo-role', {
+    method: 'POST',
+    body: JSON.stringify({ role }),
+  });
+}
+
+// Patient Recovery & Daily Check-In APIs
+export function getRecoveryOverview() {
+  return apiRequest('/recovery/overview');
+}
+
+export function submitRecoveryCheckIn(data) {
+  return apiRequest('/recovery/check-ins', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function attestApprovedPlan(planId) {
+  return apiRequest(`/recovery/plans/${planId}/attest`, {
+    method: 'POST',
+  });
+}
+
+// Hospital Clinician Portal APIs
+export function listClinicianCases(status = 'all') {
+  return apiRequest(`/clinician/cases?status=${encodeURIComponent(status)}`);
+}
+
+export function getClinicianCase(caseId) {
+  return apiRequest(`/clinician/cases/${caseId}`);
+}
+
+export function saveClinicianDraft(caseId, extractedFields, notes) {
+  return apiRequest(`/clinician/cases/${caseId}/draft`, {
+    method: 'PUT',
+    body: JSON.stringify({ extractedFields, notes }),
+  });
+}
+
+export function resolveCaseConflict(caseId, conflictId, resolutionChoice, resolutionNote) {
+  return apiRequest(`/clinician/cases/${caseId}/conflicts/${conflictId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ resolutionChoice, resolutionNote }),
+  });
+}
+
+export function retryCaseExtraction(caseId) {
+  return apiRequest(`/clinician/cases/${caseId}/retry-extraction`, {
+    method: 'POST',
+  });
+}
+
+export function approveClinicianPlan(caseId, confirmedFields, clinicianNotes) {
+  return apiRequest(`/clinician/cases/${caseId}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmedFields, clinicianNotes }),
+  });
+}
+
+export function rejectClinicianPlan(caseId, reason) {
+  return apiRequest(`/clinician/cases/${caseId}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+// Hospital Coordinator Dashboard & Integration Status APIs
+export function getCoordinatorDashboard() {
+  return apiRequest('/coordinator/dashboard');
+}
+
+export function reassessMonitoring() {
+  return apiRequest('/coordinator/reassess', { method: 'POST' });
+}
+
+export function refreshCaseAiSummary(caseId) {
+  return apiRequest(`/coordinator/cases/${caseId}/ai-summary`, { method: 'POST' });
+}
+
+export function acknowledgeAlert(alertId, notes) {
+  return apiRequest(`/coordinator/alerts/${alertId}/acknowledge`, {
+    method: 'POST',
+    body: JSON.stringify({ notes }),
+  });
+}
+
+export function resolveAlert(alertId, notes) {
+  return apiRequest(`/coordinator/alerts/${alertId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ notes }),
+  });
+}
+
+export function logStaffAction(caseId, actionType, notes) {
+  return apiRequest(`/coordinator/cases/${caseId}/actions`, {
+    method: 'POST',
+    body: JSON.stringify({ actionType, notes }),
+  });
+}
+
+export function getHospitalIntegrationStatus() {
+  return apiRequest('/integrations/hospital/status');
+}
+
+export function listIntegrationEvents() {
+  return apiRequest('/integrations/hospital/events');
+}
+
+export function simulateHospitalDischarge(payload = {}) {
+  return apiRequest('/integrations/hospital/simulate-discharge', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }

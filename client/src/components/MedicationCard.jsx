@@ -53,13 +53,13 @@ export default function MedicationCard({ medication }) {
         <div>
           <span className="font-semibold text-slate-700">Plain explanation: </span>
           <span className="text-slate-700 wrap-anywhere">
-            {plainExplanation || 'Not specified in uploaded document'}
+            {plainExplanation || 'Not specified in discharge record'}
           </span>
         </div>
         <div>
           <span className="font-semibold text-slate-500">Source wording: </span>
           <span className="font-mono text-xs text-slate-600 wrap-anywhere">
-            {sourceText || 'Not specified in uploaded document'}
+            {sourceText || 'Not specified in discharge record'}
           </span>
         </div>
       </div>

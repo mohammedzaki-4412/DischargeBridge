@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellOff, BellRing, Plus, UploadCloud } from 'lucide-react';
+import { Bell, BellOff, BellRing, Plus } from 'lucide-react';
 import ReminderCard from '../components/ReminderCard.jsx';
 import StatePanel from '../components/StatePanel.jsx';
 import { useNotifications } from '../hooks/useNotifications.js';
@@ -215,15 +215,14 @@ export default function Reminders() {
       {!activePlan ? (
         <StatePanel
           variant="empty"
-          title="Confirm a discharge plan before scheduling reminders"
-          message="Reminders are created only from verified, patient-confirmed instructions."
+          title="Reminders activate once your hospital recovery plan is approved"
+          message="Your care team will review and approve your hospital discharge plan before medication and follow-up reminders become active."
           action={
             <Link
-              to="/upload"
+              to="/dashboard"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
             >
-              <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Upload Document</span>
+              <span>Return to Dashboard</span>
             </Link>
           }
         />

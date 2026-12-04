@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "test:discharge": "node scripts/send-test-discharge.js"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

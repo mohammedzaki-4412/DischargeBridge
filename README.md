@@ -16,13 +16,15 @@ After hospital discharge, patients and families often juggle paper instructions 
 
 ## Core Features
 
-1. **Authenticated Patient Access:** Email/password sign-in via Supabase Auth with per-user Row Level Security (RLS) and Express JWT verification.
+1. **Authenticated Patient & Staff Access:** Email/password sign-in via Supabase Auth with role-aware access (`patient`, `clinician`, `coordinator`) and Row Level Security (RLS).
 2. **Discharge Document Upload:** Upload PDF, JPG, JPEG, or PNG files (up to 10 MB) with client/server MIME, extension, and magic-byte validation into private Supabase Storage.
-3. **Structured Gemini Extraction:** Server-side Gemini extraction (`gemini-3.5-flash-lite`) outputs structured JSON (`patientSummary`, `medications`, `followUps`, `instructions`) while leaving missing/unclear details `null` and flagging uncertainties in `warnings`.
-4. **Mandatory Review & Confirmation:** Extractions remain unverified drafts until the patient reviews, edits, attests, and confirms them into an active recovery plan.
-5. **Recovery Dashboard & Plan:** Displays confirmed medications (source wording + plain-language explanation), follow-up appointments, diet/activity/wound care (`"Not specified in uploaded document"` when absent), precautions, and contacts.
-6. **In-App Reminders & Optional Browser Notifications:** Generates reminders from confirmed entries, supports adding reminders from confirmed plan items, self-reported completion toggles, and optional opt-in browser notifications while the app is open.
-7. **Document-Grounded Chatbot:** Answers questions strictly from the patient's confirmed plan, explicitly states when an answer is not in the document, refuses diagnosis or dosage changes, and immediately escalates urgent symptoms to emergency care.
+3. **Mock Hospital Integration API (`POST /api/integrations/hospital/discharge`):** Event-driven discharge webhook with shared-secret verification, consent validation, `event_id` idempotency, external-to-internal patient mapping, integration event logging, and unverified AI extraction.
+4. **Structured Gemini Extraction:** Server-side Gemini extraction (`gemini-3.5-flash-lite`) outputs structured JSON (`patientSummary`, `medications`, `followUps`, `instructions`) while leaving missing/unclear details `null` and flagging uncertainties in `warnings`.
+5. **Clinician Verification Portal (`/clinician`):** Side-by-side comparison of hospital source records and AI drafts; clinicians correct uncertain fields and approve or reject recovery plans before patients see official hospital instructions.
+6. **Mandatory Review & Patient Confirmation:** Self-uploaded extractions remain unverified drafts until the patient reviews, edits, attests, and confirms them; hospital-imported plans remain gated behind clinician approval.
+7. **Patient Recovery Portal & Daily Check-In (`/dashboard`, `/plan`, `/check-in`):** Displays approved medications, follow-up appointments, lab summaries, emergency guidance, and daily check-ins with previous check-in history.
+8. **Deterministic Recovery Monitoring Engine & Coordinator Hub (`/coordinator`):** Rule-based priority scoring with transparent rule breakdowns, deterministic red-flag and missed check-in alerts, alert acknowledgement/resolution, staff follow-up history, and Gemini-generated decision-support trend summaries.
+9. **In-App Reminders & Document-Grounded Chatbot:** Generates reminders from confirmed/approved entries and answers patient questions strictly from verified plans.
 
 ---
 
@@ -97,6 +99,10 @@ Copy the `.env.example` templates to `.env` files and populate values locally (*
   - `SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY` (server-only secret)
   - `SUPABASE_STORAGE_BUCKET` (default `discharge-documents`)
+  - `HOSPITAL_INTEGRATION_SECRET` (server-only shared secret for `POST /api/integrations/hospital/discharge`)
+  - `HOSPITAL_INTEGRATION_ID` (default `HOSP-001`)
+  - `CLINICIAN_EMAILS` / `COORDINATOR_EMAILS` (optional comma-separated staff email allowlists)
+  - `ENABLE_DEMO_ROLE_SWITCH` (default `false`; set `true` in local dev only if testing role switching)
 
 - **`client/.env`** (from [client/.env.example](client/.env.example)):
   - `VITE_API_BASE_URL` (default `http://localhost:5000/api`)
@@ -122,15 +128,18 @@ npm --prefix server test
 npm --prefix client run build
 ```
 
-Synthetic test files for demos are available in `docs/samples/`:
+Synthetic test files and integration helpers are available in `docs/` and `server/scripts/`:
+- `docs/HOSPITAL_INTEGRATION_CONTRACT.md` — Webhook specification for the external Mock Hospital Management System
+- `docs/samples/sample-discharge-event.json` — Sample synthetic hospital discharge event
 - `docs/samples/synthetic-discharge-summary.pdf`
 - `docs/samples/synthetic-discharge-summary.png`
 - `docs/samples/fallback-extraction.json`
+- `node server/scripts/send-test-discharge.js` — Sends a test hospital discharge webhook to `POST /api/integrations/hospital/discharge`
+- `node server/scripts/seed-demo.js` — Seeds synthetic patient, clinician, and coordinator accounts in Supabase
 
 ---
 
 ## Limitations & Safety Boundaries
-- **Prototype only:** Intended for organizing clinician-provided instructions; clinical effectiveness (adherence or readmission reduction) has not been evaluated.
-- **No clinical authority:** Never diagnoses, prescribes, or modifies dosages. Missing or illegible details remain flagged for clinician/pharmacist verification.
+- **Prototype only:** Intended for organizing clinician-provided instructions and operational post-discharge monitoring; clinical effectiveness and risk prediction have not been clinically validated.
+- **No clinical authority:** Never diagnoses, prescribes, or modifies dosages. AI recovery trend summaries are decision-support aids for staff only, and emergency alerts are strictly deterministic rule-based checks.
 - **Browser notifications:** Optional and active while the app is open with browser permission; in-app reminders are the reliable baseline.
-- **Deferred scope:** Caregiver accounts/linking, hospital EHR integrations, and SMS/WhatsApp reminders are out of scope for this hackathon prototype.

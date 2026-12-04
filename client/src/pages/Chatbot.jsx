@@ -8,7 +8,6 @@ import {
   HelpCircle,
   Loader2,
   Send,
-  UploadCloud,
   User,
 } from 'lucide-react';
 import StatePanel from '../components/StatePanel.jsx';
@@ -104,24 +103,15 @@ export default function Chatbot() {
     return (
       <StatePanel
         variant="empty"
-        title="Confirm a recovery plan before asking document questions"
-        message="The chatbot only answers from a patient-confirmed discharge plan so unverified drafts are never used."
+        title="Your clinician-approved recovery plan is required"
+        message="The care-plan assistant only answers from a clinician-approved hospital recovery plan so unverified drafts are never used."
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/upload"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
-            >
-              <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Upload Document</span>
-            </Link>
-            <Link
-              to="/review"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <span>Review Draft</span>
-            </Link>
-          </div>
+          <Link
+            to="/dashboard"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+          >
+            <span>Return to Dashboard</span>
+          </Link>
         }
       />
     );
@@ -208,7 +198,7 @@ export default function Chatbot() {
                   {!isUser && msg.notInDocument && (
                     <p className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800">
                       <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Not specified in uploaded document</span>
+                      <span>Not specified in discharge record</span>
                     </p>
                   )}
                   {!isUser && msg.groundedInSource && !msg.emergencyEscalation && !msg.notInDocument && (

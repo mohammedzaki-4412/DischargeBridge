@@ -25,6 +25,7 @@ router.post('/', async (req, res, next) => {
 
     const response = await askDocumentChatbot({
       uid: req.user.uid,
+      patientId: req.user.patientId,
       planId,
       question,
     });

@@ -16,9 +16,9 @@ export default function DisclaimerBanner({ compact = false }) {
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
         <p className="leading-relaxed">
           <span className="font-semibold">Informational prototype only:</span> DischargeBridge
-          organizes instructions from your uploaded discharge document. It does not diagnose,
-          prescribe, change dosages, or provide emergency care. Contact your clinician, pharmacist,
-          or local emergency services for medical advice or urgent symptoms.
+          organizes clinician-approved instructions received from your hospital discharge record. It
+          does not diagnose, prescribe, change dosages, or provide emergency care. Contact your
+          clinician, pharmacist, or local emergency services for medical advice or urgent symptoms.
         </p>
       </div>
     </div>

@@ -1,0 +1,54 @@
+{
+  "event_id": "EVT-001",
+  "event_type": "patient.discharged",
+  "hospital_id": "HOSP-001",
+  "patient": {
+    "external_patient_id": "PAT-001",
+    "name": "Ravi Kumar",
+    "age": 62,
+    "email": "ravi@example.test",
+    "phone": "9000000000"
+  },
+  "encounter": {
+    "external_encounter_id": "ENC-001",
+    "diagnosis": "Post-surgery recovery",
+    "discharge_date": "2026-12-03"
+  },
+  "medications": [
+    {
+      "name": "Amoxicillin-Clavulanate",
+      "strength": "625 mg",
+      "dose": "1 tablet",
+      "frequency": "Twice daily",
+      "duration": "7 days",
+      "instructions": "Take with food."
+    },
+    {
+      "name": "Paracetamol",
+      "strength": "500 mg",
+      "dose": "1 tablet",
+      "frequency": "Every 6-8 hours as needed for pain",
+      "duration": null,
+      "instructions": "Do not exceed 4 tablets in 24 hours."
+    }
+  ],
+  "lab_reports": [
+    {
+      "test_name": "Hemoglobin",
+      "result": "12.4",
+      "unit": "g/dL",
+      "reference_range": "12.0 - 16.0",
+      "status": "normal",
+      "recorded_at": "2026-12-03T08:30:00Z"
+    }
+  ],
+  "discharge_summary": {
+    "text": "Synthetic patient Ravi Kumar (62M) discharged in stable condition after abdominal surgery. Keep incision clean and dry. Avoid lifting > 5 kg for 2 weeks. Seek urgent care for fever > 38.5C, chest pain, shortness of breath, or wound redness/pus.",
+    "document_url": null
+  },
+  "follow_up_date": "2026-12-10",
+  "consent": {
+    "status": "granted",
+    "recorded_at": "2026-12-03T10:00:00Z"
+  }
+}

@@ -4,15 +4,21 @@ import {
   Activity,
   Bandage,
   Calendar,
+  CheckCircle2,
   FileText,
+  FlaskConical,
   PhoneCall,
   ShieldAlert,
-  UploadCloud,
+  ShieldCheck,
   Utensils,
 } from 'lucide-react';
 import MedicationCard from '../components/MedicationCard.jsx';
 import StatePanel from '../components/StatePanel.jsx';
-import { getActivePlan } from '../services/api.js';
+import {
+  attestApprovedPlan,
+  getActivePlan,
+  getRecoveryOverview,
+} from '../services/api.js';
 
 function InstructionBlock({ icon: Icon, title, item }) {
   const hasContent = Boolean(item?.sourceText || item?.plainExplanation);
@@ -44,7 +50,7 @@ function InstructionBlock({ icon: Icon, title, item }) {
         </div>
       ) : (
         <p className="mt-3 text-sm italic text-slate-500">
-          Not specified in uploaded document
+          Not specified in discharge record
         </p>
       )}
     </section>
@@ -53,6 +59,9 @@ function InstructionBlock({ icon: Icon, title, item }) {
 
 export default function RecoveryPlan() {
   const [plan, setPlan] = useState(null);
+  const [hospitalCase, setHospitalCase] = useState(null);
+  const [pendingReview, setPendingReview] = useState(false);
+  const [attesting, setAttesting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -60,12 +69,38 @@ export default function RecoveryPlan() {
     setLoading(true);
     setError('');
     try {
-      const data = await getActivePlan();
-      setPlan(data.plan || null);
+      const [planData, overviewData] = await Promise.all([
+        getActivePlan(),
+        getRecoveryOverview().catch(() => null),
+      ]);
+      setPlan(planData.plan || null);
+      setHospitalCase(overviewData?.hospitalCase || null);
+      setPendingReview(Boolean(overviewData?.pendingClinicianReview));
     } catch (err) {
       setError(err.message || 'Unable to load your recovery plan.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePatientAttest() {
+    if (!plan?.planId || attesting) return;
+    setAttesting(true);
+    try {
+      const res = await attestApprovedPlan(plan.planId);
+      setPlan((prev) =>
+        prev
+          ? {
+              ...prev,
+              patientAttested: res.patientAttested,
+              patientAttestedAt: res.patientAttestedAt,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to record acknowledgement.');
+    } finally {
+      setAttesting(false);
     }
   }
 
@@ -100,64 +135,141 @@ export default function RecoveryPlan() {
     return (
       <StatePanel
         variant="empty"
-        title="No confirmed recovery plan yet"
-        message="Upload a synthetic discharge document, run extraction, and confirm the instructions to activate your recovery plan."
+        title={
+          pendingReview
+            ? 'Your recovery plan is being reviewed by your care team.'
+            : 'No approved recovery plan yet'
+        }
+        message={
+          pendingReview
+            ? 'Your hospital has sent your discharge information. Only clinician-approved plans are shown as official recovery instructions.'
+            : 'Your hospital discharge information has not been received yet. Once your hospital completes your discharge process and a clinician approves your plan, it will appear here.'
+        }
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/upload"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
-            >
-              <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Upload Document</span>
-            </Link>
-            <Link
-              to="/review"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <span>Review Draft</span>
-            </Link>
-          </div>
+          <Link
+            to="/dashboard"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+          >
+            <span>Return to Dashboard</span>
+          </Link>
         }
       />
     );
   }
 
-  const { confirmedFields, confirmedAt, sourceDocument } = plan;
+  const {
+    confirmedFields,
+    confirmedAt,
+    sourceDocument,
+    clinicianApproved,
+    clinicianApprovedAt,
+    clinicianNotes,
+    patientAttested,
+    patientAttestedAt,
+  } = plan;
   const { patientSummary, medications, followUps, instructions } = confirmedFields;
 
   return (
     <div className="space-y-6">
       <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
-            Confirmed Plan •{' '}
-            {patientSummary?.dischargeDate
-              ? `Discharged ${patientSummary.dischargeDate}`
-              : 'Discharge date not specified'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${
+                clinicianApproved
+                  ? 'bg-emerald-100 text-emerald-900'
+                  : 'bg-teal-100 text-teal-900'
+              }`}
+            >
+              {clinicianApproved && <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+              {clinicianApproved
+                ? 'Hospital Clinician-Approved Plan'
+                : 'Patient Self-Attested Plan'}
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {patientSummary?.dischargeDate
+                ? `Discharged ${patientSummary.dischargeDate}`
+                : 'Discharge date not specified'}
+            </p>
+          </div>
           <span className="text-xs text-slate-500">
-            Confirmed {new Date(confirmedAt).toLocaleString()}
+            {clinicianApproved && clinicianApprovedAt
+              ? `Clinician approved ${new Date(clinicianApprovedAt).toLocaleString()}`
+              : `Confirmed ${new Date(confirmedAt).toLocaleString()}`}
           </span>
         </div>
 
-        <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+        <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           Your Recovery Plan
         </h1>
 
         <p className="mt-2 text-sm text-slate-700 leading-relaxed wrap-anywhere">
-          {patientSummary?.plainLanguageOverview || 'Not specified in uploaded document'}
+          {patientSummary?.plainLanguageOverview || 'Not specified in discharge record'}
         </p>
 
-        {sourceDocument && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <FileText className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
-            <span className="wrap-anywhere">
-              Source document: <span className="font-semibold">{sourceDocument.fileName}</span>
-            </span>
+        {clinicianNotes && (
+          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-950">
+            <span className="font-bold">Clinician note: </span>
+            {clinicianNotes}
           </div>
         )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          {sourceDocument && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <FileText className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+              <span className="wrap-anywhere">
+                Source document: <span className="font-semibold">{sourceDocument.fileName}</span>
+              </span>
+            </div>
+          )}
+
+          {clinicianApproved && (
+            <div className="flex items-center gap-2 text-xs">
+              {patientAttested ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 font-semibold text-teal-800">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Read &amp; acknowledged by you ({new Date(patientAttestedAt).toLocaleDateString()})
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={attesting}
+                  onClick={handlePatientAttest}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-teal-600 px-3 py-1.5 font-semibold text-teal-700 hover:bg-teal-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{attesting ? 'Saving...' : 'Acknowledge I Read This Plan'}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </header>
+
+      {hospitalCase && hospitalCase.labReports?.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-slate-900">
+            <FlaskConical className="h-5 w-5 text-indigo-700" aria-hidden="true" />
+            <h2 className="text-base font-bold">Hospital Discharge Lab Summary</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {hospitalCase.labReports.map((lab, idx) => (
+              <div key={idx} className="rounded-xl bg-slate-50 p-3 text-xs">
+                <p className="font-bold text-slate-900">{lab.test_name}</p>
+                <p className="mt-0.5 font-semibold text-slate-700">
+                  {lab.result || 'Pending'} {lab.unit || ''}
+                </p>
+                {(lab.reference_range || lab.status) && (
+                  <p className="mt-0.5 text-slate-500">
+                    Ref: {lab.reference_range || 'N/A'} • {lab.status || ''}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold text-slate-900">Confirmed Medications</h2>
@@ -168,7 +280,7 @@ export default function RecoveryPlan() {
             ))}
           </div>
         ) : (
-          <p className="text-sm italic text-slate-500">Not specified in uploaded document</p>
+          <p className="text-sm italic text-slate-500">Not specified in discharge record</p>
         )}
       </section>
 
@@ -201,7 +313,7 @@ export default function RecoveryPlan() {
             ))}
           </div>
         ) : (
-          <p className="text-sm italic text-slate-500">Not specified in uploaded document</p>
+          <p className="text-sm italic text-slate-500">Not specified in discharge record</p>
         )}
       </section>
 
@@ -238,7 +350,7 @@ export default function RecoveryPlan() {
             </ul>
           ) : (
             <p className="mt-3 text-sm italic text-red-900/70">
-              Not specified in uploaded document
+              Not specified in discharge record
             </p>
           )}
         </section>
@@ -266,7 +378,7 @@ export default function RecoveryPlan() {
             </ul>
           ) : (
             <p className="mt-3 text-sm italic text-slate-500">
-              Not specified in uploaded document
+              Not specified in discharge record
             </p>
           )}
         </section>

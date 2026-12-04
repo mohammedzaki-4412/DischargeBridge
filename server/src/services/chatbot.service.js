@@ -138,7 +138,7 @@ export async function answerQuestionWithPlan({ question, confirmedFields }) {
 /**
  * Loads the authenticated user's confirmed plan and answers their question within document bounds.
  */
-export async function askDocumentChatbot({ uid, planId, question }) {
+export async function askDocumentChatbot({ uid, patientId = null, planId, question }) {
   const trimmedQuestion = typeof question === 'string' ? question.trim() : '';
   if (!trimmedQuestion) {
     throw createHttpError(400, 'MISSING_QUESTION', 'Please enter a question.');
@@ -149,17 +149,21 @@ export async function askDocumentChatbot({ uid, planId, question }) {
 
   let plan = null;
   if (planId) {
-    const { data: planRow, error } = await supabaseAdmin
+    let planQuery = supabaseAdmin
       .from('plans')
-      .select('id, source_document_id, confirmed_fields')
-      .eq('id', planId)
-      .eq('user_id', uid)
-      .maybeSingle();
+      .select('*')
+      .eq('id', planId);
+
+    planQuery = patientId
+      ? planQuery.or(`user_id.eq.${uid},patient_id.eq.${patientId}`)
+      : planQuery.eq('user_id', uid);
+
+    const { data: planRow, error } = await planQuery.maybeSingle();
 
     if (error) {
       throw createHttpError(500, 'PLAN_FETCH_FAILED', error.message);
     }
-    if (!planRow) {
+    if (!planRow || planRow.approval_status === 'rejected') {
       throw createHttpError(404, 'PLAN_NOT_FOUND', 'Confirmed recovery plan not found.');
     }
 
@@ -167,7 +171,6 @@ export async function askDocumentChatbot({ uid, planId, question }) {
       .from('documents')
       .select('file_name')
       .eq('id', planRow.source_document_id)
-      .eq('user_id', uid)
       .maybeSingle();
 
     plan = {
@@ -176,7 +179,7 @@ export async function askDocumentChatbot({ uid, planId, question }) {
       sourceDocumentFileName: docRow?.file_name || null,
     };
   } else {
-    const active = await getActivePlan({ uid });
+    const active = await getActivePlan({ uid, patientId });
     if (active) {
       plan = {
         planId: active.planId,
